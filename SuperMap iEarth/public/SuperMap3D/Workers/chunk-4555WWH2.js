@@ -1,0 +1,1 @@
+var E={NONE:0,GEODESIC:1,RHUMB:2},N=[];N[E.NONE]="NONE",N[E.GEODESIC]="GEODESIC",N[E.RHUMB]="RHUMB";var t={NONE:E.NONE,GEODESIC:E.GEODESIC,RHUMB:E.RHUMB};E.toJSON=function(O){return N[O]},E.fromJSON=function(O){return t[O]};var n=E;export{n as a};

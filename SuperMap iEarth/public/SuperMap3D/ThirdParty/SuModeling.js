@@ -459,7 +459,16 @@ var ABORT = false;
 // but only when noExitRuntime is false.
 var EXITSTATUS;
 
-/** @type {function(*, string=)} */
+/**
+ * 断言条件为真，条件不成立时以给定文本调用 abort 中止运行时。
+ *
+ * @param {*} condition - 必选，无默认值。断言条件，按 JavaScript 真值判断。
+ * @param {string} [text] - 可选，无默认值。断言失败时附加到错误信息中的说明；省略时错误信息仅为 'Assertion failed'。
+ * @returns {void} 无返回值；断言失败时抛出异常。
+ * @example
+ * // 代码片段：确认运行时已初始化。
+ * assert(runtimeInitialized, '运行时尚未初始化');
+ */
 function assert(condition, text) {
   if (!condition) {
     abort('Assertion failed' + (text ? ': ' + text : ''));
@@ -478,13 +487,15 @@ function assert(condition, text) {
 var UTF8Decoder = typeof TextDecoder != 'undefined' ? new TextDecoder('utf8') : undefined;
 
 /**
- * Given a pointer 'idx' to a null-terminated UTF8-encoded string in the given
- * array that contains uint8 values, returns a copy of that string as a
- * Javascript String object.
- * heapOrArray is either a regular array, or a JavaScript typed array view.
- * @param {number} idx
- * @param {number=} maxBytesToRead
- * @return {string}
+ * 从给定字节数组的指定下标起解码 UTF-8 字符串，返回对应的 JavaScript 字符串。
+ * heapOrArray 可以是普通数组，也可以是 JavaScript 类型化数组视图；解码在遇到空字节或达到可读取字节上限时停止。
+ *
+ * @param {number} idx - 必选，无默认值。字符串在 heapOrArray 中的起始下标，指向以空字节结尾的 UTF-8 字节序列。
+ * @param {number} [maxBytesToRead] - 可选，无默认值。最大读取字节数；省略时读取到第一个空字节为止。区间内提前出现空字节时，结果在该字节前截断。
+ * @returns {string} 解码得到的字符串；起始位置即为空字节时返回空字符串。
+ * @example
+ * // 代码片段：bytes 为包含 UTF-8 字节的 Uint8Array，7 为字符串的起始下标。
+ * var text = UTF8ArrayToString(bytes, 7);
  */
 function UTF8ArrayToString(heapOrArray, idx, maxBytesToRead) {
   var endIdx = idx + maxBytesToRead;
@@ -527,45 +538,32 @@ function UTF8ArrayToString(heapOrArray, idx, maxBytesToRead) {
 }
 
 /**
- * Given a pointer 'ptr' to a null-terminated UTF8-encoded string in the
- * emscripten HEAP, returns a copy of that string as a Javascript String object.
+ * 将 emscripten 堆中指定指针处的以空字节结尾的 UTF-8 字符串解码为 JavaScript 字符串。
  *
- * @param {number} ptr
- * @param {number=} maxBytesToRead - An optional length that specifies the
- *   maximum number of bytes to read. You can omit this parameter to scan the
- *   string until the first \0 byte. If maxBytesToRead is passed, and the string
- *   at [ptr, ptr+maxBytesToReadr[ contains a null byte in the middle, then the
- *   string will cut short at that byte index (i.e. maxBytesToRead will not
- *   produce a string of exact length [ptr, ptr+maxBytesToRead[) N.B. mixing
- *   frequent uses of UTF8ToString() with and without maxBytesToRead may throw
- *   JS JIT optimizations off, so it is worth to consider consistently using one
- * @return {string}
+ * @param {number} ptr - 必选，无默认值。字符串在堆内存中的地址；为 0 时直接返回空字符串。
+ * @param {number} [maxBytesToRead] - 可选，无默认值。最大读取字节数；省略时读取到第一个空字节为止。区间内出现空字节时，结果会在该字节前截断，不保证长度恰好等于给定值。
+ * @returns {string} 解码得到的字符串；ptr 为 0 时返回空字符串。
+ * @example
+ * // 代码片段：ptr 为 C 函数返回的字符串指针。
+ * var message = UTF8ToString(ptr);
  */
 function UTF8ToString(ptr, maxBytesToRead) {
   return ptr ? UTF8ArrayToString(HEAPU8, ptr, maxBytesToRead) : '';
 }
 
 /**
- * Copies the given Javascript String object 'str' to the given byte array at
- * address 'outIdx', encoded in UTF8 form and null-terminated. The copy will
- * require at most str.length*4+1 bytes of space in the HEAP.  Use the function
- * lengthBytesUTF8 to compute the exact number of bytes (excluding null
- * terminator) that this function will write.
+ * 将 JavaScript 字符串按 UTF-8 编码写入给定数组，并在末尾写入空字节。
+ * 最多需要 str.length * 4 + 1 字节空间；实际写入的字节数可用 lengthBytesUTF8 计算。
  *
- * @param {string} str - The Javascript string to copy.
- * @param {ArrayBufferView|Array<number>} heap - The array to copy to. Each
- *                                               index in this array is assumed
- *                                               to be one 8-byte element.
- * @param {number} outIdx - The starting offset in the array to begin the copying.
- * @param {number} maxBytesToWrite - The maximum number of bytes this function
- *                                   can write to the array.  This count should
- *                                   include the null terminator, i.e. if
- *                                   maxBytesToWrite=1, only the null terminator
- *                                   will be written and nothing else.
- *                                   maxBytesToWrite=0 does not write any bytes
- *                                   to the output, not even the null
- *                                   terminator.
- * @return {number} The number of bytes written, EXCLUDING the null terminator.
+ * @param {string} str - 必选，无默认值。要写入的 JavaScript 字符串。
+ * @param {ArrayBufferView|Array.<number>} heap - 必选，无默认值。接收编码结果的数组，每个元素对应 1 字节。
+ * @param {number} outIdx - 必选，无默认值。写入的起始下标。
+ * @param {number} maxBytesToWrite - 必选，无默认值。允许写入的最大字节数，包含末尾空字节；不大于 0 时不写入任何内容并返回 0，等于 1 时只写入末尾空字节。
+ * @returns {number} 实际写入的字节数，不含末尾空字节。
+ * @example
+ * // 代码片段：向 32 字节的数组中写入字符串，最多使用 32 字节空间。
+ * var bytes = new Uint8Array(32);
+ * var written = stringToUTF8Array('model', bytes, 0, bytes.length);
  */
 function stringToUTF8Array(str, heap, outIdx, maxBytesToWrite) {
   // Parameter maxBytesToWrite is not optional. Negative values, 0, null,
@@ -611,13 +609,16 @@ function stringToUTF8Array(str, heap, outIdx, maxBytesToWrite) {
 }
 
 /**
- * Copies the given Javascript String object 'str' to the emscripten HEAP at
- * address 'outPtr', null-terminated and encoded in UTF8 form. The copy will
- * require at most str.length*4+1 bytes of space in the HEAP.
- * Use the function lengthBytesUTF8 to compute the exact number of bytes
- * (excluding null terminator) that this function will write.
+ * 将 JavaScript 字符串按 UTF-8 编码写入 emscripten 堆中指定地址，并在末尾写入空字节。
+ * 最多需要 str.length * 4 + 1 字节空间；实际写入的字节数可用 lengthBytesUTF8 计算。maxBytesToWrite 必须是数字，否则断言失败。
  *
- * @return {number} The number of bytes written, EXCLUDING the null terminator.
+ * @param {string} str - 必选，无默认值。要写入的 JavaScript 字符串。
+ * @param {number} outPtr - 必选，无默认值。堆内存中写入的起始地址。
+ * @param {number} maxBytesToWrite - 必选，无默认值。允许写入的最大字节数，包含末尾空字节；调用方须保证该地址之后有足够的堆空间。
+ * @returns {number} 实际写入的字节数，不含末尾空字节。
+ * @example
+ * // 代码片段：outPtr 为调用方已分配的堆地址，capacity 为其可写入的字节数。
+ * var written = stringToUTF8('model', outPtr, capacity);
  */
 function stringToUTF8(str, outPtr, maxBytesToWrite) {
   assert(typeof maxBytesToWrite == 'number', 'stringToUTF8(str, outPtr, maxBytesToWrite) is missing the third parameter that specifies the length of the output buffer!');
@@ -625,11 +626,13 @@ function stringToUTF8(str, outPtr, maxBytesToWrite) {
 }
 
 /**
- * Returns the number of bytes the given Javascript string takes if encoded as a
- * UTF8 byte array, EXCLUDING the null terminator byte.
+ * 计算 JavaScript 字符串按 UTF-8 编码后占用的字节数，不含末尾空字节。
  *
- * @param {string} str - JavaScript string to operator on
- * @return {number} Length, in bytes, of the UTF8 encoded string.
+ * @param {string} str - 必选，无默认值。待计算的 JavaScript 字符串。
+ * @returns {number} UTF-8 编码占用的字节数，不含末尾空字节。
+ * @example
+ * // 返回 3：三个 ASCII 字符各占 1 字节。
+ * var len = lengthBytesUTF8('abc');
  */
 function lengthBytesUTF8(str) {
   var len = 0;
@@ -655,23 +658,59 @@ function lengthBytesUTF8(str) {
 // Memory management
 
 var HEAP,
-/** @type {!ArrayBuffer} */
+/**
+ * 可读写。Wasm 线性内存的底层 ArrayBuffer，所有 HEAP 视图共享该缓冲区；内存增长时由 updateGlobalBufferAndViews 整体替换。
+ *
+ * @type {ArrayBuffer}
+ */
   buffer,
-/** @type {!Int8Array} */
+/**
+ * 可读写。以有符号 8 位整数视图访问 Wasm 线性内存；内存重新分配时随 buffer 一起重建，不应长期缓存旧引用。
+ *
+ * @type {Int8Array}
+ */
   HEAP8,
-/** @type {!Uint8Array} */
+/**
+ * 可读写。以无符号 8 位整数视图访问 Wasm 线性内存；内存重新分配时随 buffer 一起重建，不应长期缓存旧引用。
+ *
+ * @type {Uint8Array}
+ */
   HEAPU8,
-/** @type {!Int16Array} */
+/**
+ * 可读写。以有符号 16 位整数视图访问 Wasm 线性内存；内存重新分配时随 buffer 一起重建，不应长期缓存旧引用。
+ *
+ * @type {Int16Array}
+ */
   HEAP16,
-/** @type {!Uint16Array} */
+/**
+ * 可读写。以无符号 16 位整数视图访问 Wasm 线性内存；内存重新分配时随 buffer 一起重建，不应长期缓存旧引用。
+ *
+ * @type {Uint16Array}
+ */
   HEAPU16,
-/** @type {!Int32Array} */
+/**
+ * 可读写。以有符号 32 位整数视图访问 Wasm 线性内存；内存重新分配时随 buffer 一起重建，不应长期缓存旧引用。
+ *
+ * @type {Int32Array}
+ */
   HEAP32,
-/** @type {!Uint32Array} */
+/**
+ * 可读写。以无符号 32 位整数视图访问 Wasm 线性内存，常用于读取指针和长度；内存重新分配时随 buffer 一起重建。
+ *
+ * @type {Uint32Array}
+ */
   HEAPU32,
-/** @type {!Float32Array} */
+/**
+ * 可读写。以 32 位浮点视图访问 Wasm 线性内存；内存重新分配时随 buffer 一起重建，不应长期缓存旧引用。
+ *
+ * @type {Float32Array}
+ */
   HEAPF32,
-/** @type {!Float64Array} */
+/**
+ * 可读写。以 64 位浮点视图访问 Wasm 线性内存；内存重新分配时随 buffer 一起重建，不应长期缓存旧引用。
+ *
+ * @type {Float64Array}
+ */
   HEAPF64;
 
 function updateGlobalBufferAndViews(buf) {
@@ -920,7 +959,18 @@ function removeRunDependency(id) {
   }
 }
 
-/** @param {string|number=} what */
+/**
+ * 中止 Emscripten 运行时：先调用 Module.onAbort，再输出错误信息、置 ABORT 与 EXITSTATUS，并抛出 WebAssembly.RuntimeError。
+ * 调用后程序不应继续执行；不支持 WebAssembly 的环境下该函数直接返回。
+ *
+ * @param {string|number} [what] - 可选，无默认值。中止原因，会拼入 'Aborted(...)' 文本；省略时为 undefined。
+ * @returns {void} 无返回值；正常路径会抛出异常。
+ * @example
+ * // 代码片段：条件不满足时中止运行时。
+ * if (!condition) {
+ *   abort('Assertion failed');
+ * }
+ */
 function abort(what) {
   if (Module['onAbort']) {
     Module['onAbort'](what);
@@ -980,7 +1030,18 @@ function isFileURI(filename) {
 }
 
 // end include: URIUtils.js
-/** @param {boolean=} fixedasm */
+/**
+ * 为 Wasm 导出函数生成包装函数，延迟到运行时初始化后再从导出对象取真实函数并调用。
+ * 运行时尚未初始化或导出不存在时断言失败并中止运行时。
+ *
+ * @param {string} name - 必选，无默认值。导出函数名，对应导出对象上的属性名。
+ * @param {WebAssembly.Exports} [fixedasm] - 可选，无默认值。固定使用的导出对象（Module.asm）；省略时在调用时取 Module.asm。
+ * @returns {function(...*): *} 包装函数，接收任意参数并原样转交给真实导出函数，返回其结果。
+ * @example
+ * // 代码片段：包装导出函数 add，之后可重复调用。
+ * var add = createExportWrapper('add');
+ * var sum = add(1, 2);
+ */
 function createExportWrapper(name, fixedasm) {
   return function() {
     var displayName = name;
@@ -1064,7 +1125,18 @@ function createWasm() {
   // Load the wasm module and create an instance of using native support in the JS engine.
   // handle a generated wasm instance, receiving its exports and
   // performing other necessary setup
-  /** @param {WebAssembly.Module=} module*/
+  /**
+   * 处理已创建的 WebAssembly 实例：保存导出对象、内存与函数表，并移除 wasm-instantiate 依赖。
+   * 导出中缺少 memory 或函数表时断言失败并中止运行时。
+   *
+   * @param {WebAssembly.Instance} instance - 必选，无默认值。已创建的 WebAssembly 实例。
+   * @param {WebAssembly.Module} [module] - 可选，无默认值。对应的 WebAssembly 模块；当前实现未使用该参数。
+   * @returns {void} 无返回值。
+   * @example
+   * // 代码片段：用已加载的模块与导入对象创建实例后交给 receiveInstance。
+   * var instance = new WebAssembly.Instance(module, info);
+   * receiveInstance(instance, module);
+   */
   function receiveInstance(instance, module) {
     var exports = instance.exports;
 
@@ -1187,7 +1259,17 @@ var ASM_CONSTS = {
 
 
 
-  /** @constructor */
+  /**
+   * 表示程序以某个退出码结束的错误对象，name 固定为 'ExitStatus'，status 保存退出码。
+   * 作为异常抛出以携带退出码并结束运行时；当前构建未在文件内直接实例化。
+   *
+   * @constructor
+   * @category ThirdParty
+   * @param {number} status - 必选，无默认值。进程退出码，写入 status 字段并拼接进 message。
+   * @example
+   * // 代码片段：抛出退出码为 1 的退出状态。
+   * throw new ExitStatus(1);
+   */
   function ExitStatus(status) {
       this.name = 'ExitStatus';
       this.message = 'Program terminated with exit(' + status + ')';
@@ -1203,8 +1285,15 @@ var ASM_CONSTS = {
 
   
     /**
-     * @param {number} ptr
-     * @param {string} type
+     * 从 Wasm 线性内存按类型读取一个值，常用于读取 C 指针指向的数据。
+     * 遇到不支持的类型时调用 abort 中止运行时；'i64' 仅返回低 32 位。
+     *
+     * @param {number} ptr - 必选，无默认值。要读取的内存地址。
+     * @param {string} [type='i8'] - 可选，默认 'i8'。读取类型，支持 'i1'、'i8'、'i16'、'i32'、'i64'、'float'、'double'、'*'。
+     * @returns {number} 读取到的数值；'*' 类型返回无符号 32 位地址。
+     * @example
+     * // 代码片段：从地址 ptr 读取一个 32 位整数。
+     * var value = getValue(ptr, 'i32');
      */
   function getValue(ptr, type = 'i8') {
       if (type.endsWith('*')) type = '*';
@@ -1229,9 +1318,16 @@ var ASM_CONSTS = {
 
   
     /**
-     * @param {number} ptr
-     * @param {number} value
-     * @param {string} type
+     * 按类型向 Wasm 线性内存写入一个值，常用于写入 C 指针指向的数据。
+     * 遇到不支持的类型时调用 abort 中止运行时；'i64' 会拆成两个 32 位字写入 8 字节。
+     *
+     * @param {number} ptr - 必选，无默认值。要写入的内存地址。
+     * @param {number} value - 必选，无默认值。要写入的值。
+     * @param {string} [type='i8'] - 可选，默认 'i8'。写入类型，支持 'i1'、'i8'、'i16'、'i32'、'i64'、'float'、'double'、'*'。
+     * @returns {void} 无返回值。
+     * @example
+     * // 代码片段：把整数 42 写入地址 ptr 处的 32 位单元。
+     * setValue(ptr, 42, 'i32');
      */
   function setValue(ptr, value, type = 'i8') {
       if (type.endsWith('*')) type = '*';
@@ -1261,7 +1357,18 @@ var ASM_CONSTS = {
       abort('Assertion failed: ' + UTF8ToString(condition) + ', at: ' + [filename ? UTF8ToString(filename) : 'unknown filename', line, func ? UTF8ToString(func) : 'unknown function']);
     }
 
-  /** @constructor */
+  /**
+   * 封装 Wasm 异常指针的读写视图，通过固定偏移访问异常对象的引用计数、类型、析构函数与捕获状态等字段。
+   * 由异常捕获流程在收到异常指针后创建，excPtr 指向异常对象，ptr 为字段基址。
+   *
+   * @constructor
+   * @category ThirdParty
+   * @param {number} excPtr - 必选，无默认值。Wasm 异常对象的指针。
+   * @example
+   * // 代码片段：excPtr 为捕获到的异常指针，通过实例读取异常类型编号。
+   * var info = new ExceptionInfo(excPtr);
+   * var type = info.get_type();
+   */
   function ExceptionInfo(excPtr) {
       this.excPtr = excPtr;
       this.ptr = excPtr - 24;
@@ -1503,7 +1610,18 @@ var ASM_CONSTS = {
       }};
   
   
-  /** @type {function(string, boolean=, number=)} */
+  /**
+   * 把字符串按 UTF-8 编码转换为字节数组，默认在末尾保留一个 0 结束字节。
+   * 返回普通 Array，元素为 0–255 的字节值，可直接写入 Wasm 内存。
+   *
+   * @param {string} stringy - 必选，无默认值。要转换的字符串。
+   * @param {boolean} [dontAddNull] - 可选，无默认值。true 表示去掉末尾的 0 结束符；false 或省略时保留。
+   * @param {number} [length] - 可选，无默认值。目标缓冲区长度；大于 0 时按该长度分配，否则按 UTF-8 字节数加 1 计算。
+   * @returns {Array.<number>} 字节数组，元素为 0–255 的整数。
+   * @example
+   * // 代码片段：把路径转换为带结束符的字节数组。
+   * var bytes = intArrayFromString('/models/a.skp');
+   */
   function intArrayFromString(stringy, dontAddNull, length) {
     var len = length > 0 ? length : lengthBytesUTF8(stringy)+1;
     var u8array = new Array(len);
@@ -1972,7 +2090,18 @@ var ASM_CONSTS = {
           return 0;
         }}};
   
-  /** @param {boolean=} noRunDep */
+  /**
+   * 异步加载数据文件并交给回调处理，默认注册运行时依赖，保证加载完成前 run 不执行。
+   *
+   * @param {string} url - 必选，无默认值。要加载的数据文件地址。
+   * @param {function(Uint8Array)} onload - 必选，无默认值。加载成功后的回调，接收文件内容的 Uint8Array 视图。
+   * @param {function()} [onerror] - 可选，无默认值。加载失败时的回调；省略时直接抛出加载失败异常。
+   * @param {boolean} [noRunDep] - 可选，无默认值。true 表示不注册运行时依赖；false 或省略时注册依赖并在加载完成后移除。
+   * @returns {void} 无返回值，结果通过回调返回。
+   * @example
+   * // 代码片段：加载数据文件并输出字节数，失败时输出错误。
+   * asyncLoad('data.bin', function(bytes) { console.log(bytes.length); }, function() { console.error('加载失败'); });
+   */
   function asyncLoad(url, onload, onerror, noRunDep) {
       var dep = !noRunDep ? getUniqueRunDependency('al ' + url) : '';
       readAsync(url, (arrayBuffer) => {
@@ -2231,39 +2360,124 @@ var ASM_CONSTS = {
         throw new FS.ErrnoError(33);
       },getStream:(fd) => FS.streams[fd],createStream:(stream, fd_start, fd_end) => {
         if (!FS.FSStream) {
-          FS.FSStream = /** @constructor */ function() {
+          /**
+           * 描述一个已打开的文件流，保存共享状态（flags、position）以及所属节点、文件描述符等字段。
+           * 由 FS.createStream 首次调用时创建并缓存到 FS.FSStream，随后通过 Object.assign 复制出新流。
+           *
+           * @constructor
+           * @category ThirdParty
+           * @example
+           * // 代码片段：FS.createStream 内部以 FS.FSStream 为原型复制出新流。
+           * var stream = Object.assign(new FS.FSStream(), { node: node, flags: 0 });
+           */
+          FS.FSStream = function() {
             this.shared = { };
           };
           FS.FSStream.prototype = {};
           Object.defineProperties(FS.FSStream.prototype, {
             object: {
-              /** @this {FS.FSStream} */
+              /**
+               * 只读。流当前关联的文件节点，等同于 node 字段。
+               *
+               * @this {FS.FSStream}
+               * @returns {FSNode} 关联的文件节点。
+               * @example
+               * // 代码片段：stream 为已打开的文件流。
+               * var node = stream.object;
+               */
               get: function() { return this.node; },
-              /** @this {FS.FSStream} */
+              /**
+               * 把流切换到指定文件节点，同时更新 node 字段；之后对该流的读写作用于新节点。
+               *
+               * @this {FS.FSStream}
+               * @param {FSNode} val - 必选，无默认值。新的关联文件节点。
+               * @returns {void} 无返回值。
+               * @example
+               * // 代码片段：把已打开的流切换到另一个文件节点。
+               * stream.object = node;
+               */
               set: function(val) { this.node = val; }
             },
             isRead: {
-              /** @this {FS.FSStream} */
+              /**
+               * 只读。表示流是否允许读取：flags 与 2097155 按位与的结果不为 1 时为 true。
+               *
+               * @this {FS.FSStream}
+               * @returns {boolean} true 表示可读；false 表示不可读。
+               * @example
+               * // 代码片段：stream 为已打开的文件流。
+               * var canRead = stream.isRead;
+               */
               get: function() { return (this.flags & 2097155) !== 1; }
             },
             isWrite: {
-              /** @this {FS.FSStream} */
+              /**
+               * 只读。表示流是否允许写入：flags 与 2097155 按位与的结果不为 0 时为 true。
+               *
+               * @this {FS.FSStream}
+               * @returns {boolean} true 表示可写；false 表示不可写。
+               * @example
+               * // 代码片段：stream 为已打开的文件流。
+               * var canWrite = stream.isWrite;
+               */
               get: function() { return (this.flags & 2097155) !== 0; }
             },
             isAppend: {
-              /** @this {FS.FSStream} */
+              /**
+               * 只读。表示流是否以追加方式打开，返回 flags 与 1024 的按位与结果。
+               *
+               * @this {FS.FSStream}
+               * @returns {number} 按位与结果；0 表示非追加，非 0 表示追加。
+               * @example
+               * // 代码片段：stream 为已打开的文件流。
+               * var isAppend = stream.isAppend !== 0;
+               */
               get: function() { return (this.flags & 1024); }
             },
             flags: {
-              /** @this {FS.FSStream} */
+              /**
+               * 只读。流的打开标志位，保存在共享状态 shared.flags 中，同一共享状态的其他流可见同一值。
+               *
+               * @this {FS.FSStream}
+               * @returns {number} 打开标志位。
+               * @example
+               * // 代码片段：stream 为已打开的文件流。
+               * var flags = stream.flags;
+               */
               get: function() { return this.shared.flags; },
-              /** @this {FS.FSStream} */
+              /**
+               * 设置流的打开标志位并写入共享状态 shared.flags，同一共享状态的其他流会看到新值。
+               *
+               * @this {FS.FSStream}
+               * @param {number} val - 必选，无默认值。新的打开标志位。
+               * @returns {void} 无返回值。
+               * @example
+               * // 代码片段：修改流的打开标志位。
+               * stream.flags = 0;
+               */
               set: function(val) { this.shared.flags = val; },
             },
             position : {
-              /** @this {FS.FSStream} */
+              /**
+               * 只读。流的当前读写位置（字节偏移），保存在共享状态 shared.position 中。
+               *
+               * @this {FS.FSStream}
+               * @returns {number} 当前字节偏移。
+               * @example
+               * // 代码片段：stream 为已打开的文件流。
+               * var pos = stream.position;
+               */
               get: function() { return this.shared.position; },
-              /** @this {FS.FSStream} */
+              /**
+               * 设置流的当前读写位置并写入共享状态 shared.position，影响后续读写的起始位置。
+               *
+               * @this {FS.FSStream}
+               * @param {number} val - 必选，无默认值。新的字节偏移。
+               * @returns {void} 无返回值。
+               * @example
+               * // 代码片段：把读写位置移动到文件开头。
+               * stream.position = 0;
+               */
               set: function(val) { this.shared.position = val; },
             },
           });
@@ -3082,9 +3296,31 @@ var ASM_CONSTS = {
         assert(stderr.fd === 2, 'invalid handle for stderr (' + stderr.fd + ')');
       },ensureErrnoError:() => {
         if (FS.ErrnoError) return;
-        FS.ErrnoError = /** @this{Object} */ function ErrnoError(errno, node) {
+        /**
+         * 表示文件系统操作产生的错误，携带错误号、错误码字符串、相关节点与错误消息。
+         * 由 ensureErrnoError 在首次需要时创建并挂到 FS.ErrnoError。
+         *
+         * @constructor
+         * @category ThirdParty
+         * @param {number} errno - 必选，无默认值。错误号，对应 ERRNO_CODES 中的值。
+         * @param {FSNode} [node] - 可选，无默认值。引发错误的文件节点；省略时为 undefined。
+         * @example
+         * // 代码片段：抛出表示“设备或地址不可用”（错误号 33）的错误。
+         * throw new FS.ErrnoError(33);
+         */
+        FS.ErrnoError = function ErrnoError(errno, node) {
           this.node = node;
-          this.setErrno = /** @this{Object} */ function(errno) {
+          /**
+           * 设置错误号，并在 ERRNO_CODES 中反查对应的错误码字符串写入 code。
+           *
+           * @this {FS.ErrnoError}
+           * @param {number} errno - 必选，无默认值。错误号；仅在 ERRNO_CODES 中存在对应项时才会更新 code。
+           * @returns {void} 无返回值。
+           * @example
+           * // 代码片段：err 为 FS.ErrnoError 实例，设置为“没有此文件或目录”（错误号 44）。
+           * err.setErrno(44);
+           */
+          this.setErrno = function(errno) {
             this.errno = errno;
             for (var key in ERRNO_CODES) {
               if (ERRNO_CODES[key] === errno) {
@@ -3300,12 +3536,34 @@ var ASM_CONSTS = {
         }
       },createLazyFile:(parent, name, url, canRead, canWrite) => {
         // Lazy chunked Uint8Array (implements get and length from Uint8Array). Actual getting is abstracted away for eventual reuse.
-        /** @constructor */
+        /**
+         * 以分块方式按需获取远端文件内容的 Uint8Array 兼容对象，避免一次性载入整个文件。
+         * 由 FS.createLazyFile 内部创建，读取前需先通过 setDataGetter 设置分块获取函数。
+         *
+         * @constructor
+         * @category ThirdParty
+         * @example
+         * // 代码片段：创建实例并设置分块获取函数后按字节读取。
+         * var lazy = new LazyUint8Array();
+         * lazy.setDataGetter(function(chunkNum) { return chunks[chunkNum]; });
+         * var byte = lazy.get(0);
+         */
         function LazyUint8Array() {
           this.lengthKnown = false;
           this.chunks = []; // Loaded chunks. Index is the chunk number
         }
-        LazyUint8Array.prototype.get = /** @this{Object} */ function LazyUint8Array_get(idx) {
+        /**
+         * 读取指定下标的字节；下标为负数或不小于 length 时返回 undefined。
+         * 读取前需已设置数据获取函数，按块获取时由 getter 返回对应块数据。
+         *
+         * @this {LazyUint8Array}
+         * @param {number} idx - 必选，无默认值。字节下标，从 0 开始。
+         * @returns {number|undefined} 该下标的字节值；越界时返回 undefined。
+         * @example
+         * // 代码片段：lazy 为已设置数据获取函数的 LazyUint8Array 实例。
+         * var byte = lazy.get(0);
+         */
+        LazyUint8Array.prototype.get = function LazyUint8Array_get(idx) {
           if (idx > this.length-1 || idx < 0) {
             return undefined;
           }
@@ -3383,7 +3641,16 @@ var ASM_CONSTS = {
           var lazyArray = new LazyUint8Array();
           Object.defineProperties(lazyArray, {
             length: {
-              get: /** @this{Object} */ function() {
+              /**
+               * 只读。远端文件的总字节数；首次读取时通过 cacheLength 发送同步 HEAD 请求获取并缓存，之后直接复用。
+               *
+               * @this {LazyUint8Array}
+               * @returns {number} 文件总字节数。
+               * @example
+               * // 代码片段：lazyArray 为惰性文件的内容对象。
+               * var total = lazyArray.length;
+               */
+              get: function() {
                 if (!this.lengthKnown) {
                   this.cacheLength();
                 }
@@ -3391,7 +3658,16 @@ var ASM_CONSTS = {
               }
             },
             chunkSize: {
-              get: /** @this{Object} */ function() {
+              /**
+               * 只读。分块获取时每块的字节数：服务器支持字节范围请求时为 1 MB，否则为整个文件长度；首次读取时随长度一起缓存。
+               *
+               * @this {LazyUint8Array}
+               * @returns {number} 每块字节数。
+               * @example
+               * // 代码片段：lazyArray 为惰性文件的内容对象。
+               * var size = lazyArray.chunkSize;
+               */
+              get: function() {
                 if (!this.lengthKnown) {
                   this.cacheLength();
                 }
@@ -3418,7 +3694,16 @@ var ASM_CONSTS = {
         // Add a function that defers querying the file size until it is asked the first time.
         Object.defineProperties(node, {
           usedBytes: {
-            get: /** @this {FSNode} */ function() { return this.contents.length; }
+            /**
+             * 只读。节点当前已用字节数，取 contents 的 length；对惰性加载的文件会触发一次长度查询。
+             *
+             * @this {FSNode}
+             * @returns {number} 已用字节数。
+             * @example
+             * // 代码片段：node 为已创建的文件节点。
+             * var size = node.usedBytes;
+             */
+            get: function() { return this.contents.length; }
           }
         });
         // override each stream op with one that tries to force load the lazy file first
@@ -4038,7 +4323,18 @@ var ASM_CONSTS = {
       return getEnvStrings.strings;
     }
   
-  /** @param {boolean=} dontAddNull */
+  /**
+   * 把 ASCII 字符串逐字节写入 Wasm 内存，默认在末尾补 0 作为字符串结束符。
+   * 每个字符必须小于 256，否则断言失败并中止运行时。
+   *
+   * @param {string} str - 必选，无默认值。要写入的 ASCII 字符串。
+   * @param {number} buffer - 必选，无默认值。目标缓冲区在 Wasm 内存中的起始地址。
+   * @param {boolean} [dontAddNull] - 可选，无默认值。true 表示不追加结束符 0；false 或省略时追加。
+   * @returns {void} 无返回值，写入结果直接反映在线性内存中。
+   * @example
+   * // 代码片段：把 'abc' 写入地址 ptr，并在末尾补 0。
+   * writeAsciiToMemory('abc', ptr);
+   */
   function writeAsciiToMemory(str, buffer, dontAddNull) {
       for (var i = 0; i < str.length; ++i) {
         assert(str.charCodeAt(i) === (str.charCodeAt(i) & 0xff));
@@ -4083,7 +4379,18 @@ var ASM_CONSTS = {
   }
   }
 
-  /** @param {number=} offset */
+  /**
+   * 从文件流依次读满 iovec 数组描述的多个缓冲区，效果等价于多次调用 FS.read。
+   *
+   * @param {FS.FSStream} stream - 必选，无默认值。源文件流，由 FS.createStream 创建。
+   * @param {number} iov - 必选，无默认值。iovec 数组在 Wasm 内存中的起始地址，每项为 8 字节（4 字节数据指针 + 4 字节长度）。
+   * @param {number} iovcnt - 必选，无默认值。iovec 项数。
+   * @param {number} [offset] - 可选，无默认值。读取起始偏移；省略时使用流当前位置，传入时每读完一段自动前移。
+   * @returns {number} 实际读取的字节总数；任一次读取失败时返回 -1。
+   * @example
+   * // 代码片段：iov 指向内存中的 1 个 iovec 项，stream 为已打开的可读流。
+   * var read = doReadv(stream, iov, 1);
+   */
   function doReadv(stream, iov, iovcnt, offset) {
       var ret = 0;
       for (var i = 0; i < iovcnt; i++) {
@@ -4138,7 +4445,18 @@ var ASM_CONSTS = {
   }
   }
 
-  /** @param {number=} offset */
+  /**
+   * 把 iovec 数组描述的多个缓冲区依次写入文件流，效果等价于多次调用 FS.write。
+   *
+   * @param {FS.FSStream} stream - 必选，无默认值。目标文件流，由 FS.createStream 创建。
+   * @param {number} iov - 必选，无默认值。iovec 数组在 Wasm 内存中的起始地址，每项为 8 字节（4 字节数据指针 + 4 字节长度）。
+   * @param {number} iovcnt - 必选，无默认值。iovec 项数。
+   * @param {number} [offset] - 可选，无默认值。写入起始偏移；省略时使用流当前位置，传入时每写完一段自动前移。
+   * @returns {number} 实际写入的字节总数；任一次写入失败时返回 -1。
+   * @example
+   * // 代码片段：iov 指向内存中的 1 个 iovec 项，stream 为已打开的可写流。
+   * var written = doWritev(stream, iov, 1);
+   */
   function doWritev(stream, iov, iovcnt, offset) {
       var ret = 0;
       for (var i = 0; i < iovcnt; i++) {
@@ -4524,10 +4842,18 @@ var ASM_CONSTS = {
   
   
     /**
-     * @param {string|null=} returnType
-     * @param {Array=} argTypes
-     * @param {Arguments|Array=} args
-     * @param {Object=} opts
+     * 同步调用一个已导出的 C 函数，按 returnType 与 argTypes 在 JavaScript 值与 C 内存表示之间转换参数和返回值。
+     * 字符串参数会临时复制到栈上，调用返回后即失效；函数未导出时断言失败并中止运行时。
+     *
+     * @param {string} ident - 必选，无默认值。导出的 C 函数名，不包含下划线前缀。
+     * @param {string|null} [returnType] - 可选，无默认值。返回值类型，如 'number'、'string'、'boolean'；传入 null 或省略时不转换返回值。
+     * @param {Array} [argTypes] - 可选，无默认值。各参数的类型数组，按参数顺序排列，如 ['string', 'number']；省略时不转换参数。
+     * @param {Arguments|Array} [args] - 可选，无默认值。传给 C 函数的参数；省略时不传参数。
+     * @param {Object} [opts] - 可选，无默认值。附加调用选项；当前构建未使用该参数。
+     * @returns {*} C 函数返回值的转换结果：returnType 为 'string' 时返回 UTF-8 解码后的字符串，为 'boolean' 时返回布尔值，否则返回数值。
+     * @example
+     * // 代码片段：调用导出函数 add，传入两个整数并按整数取回结果。
+     * var sum = ccall('add', 'number', ['number', 'number'], [1, 2]);
      */
   function ccall(ident, returnType, argTypes, args, opts) {
       // For fast lookup of conversion functions
@@ -4586,9 +4912,18 @@ var ASM_CONSTS = {
   
   
     /**
-     * @param {string=} returnType
-     * @param {Array=} argTypes
-     * @param {Object=} opts
+     * 为一个已导出的 C 函数生成可重复调用的包装函数，每次调用都会转交给 ccall。
+     * ident、returnType、argTypes 与 opts 的含义和 ccall 相同，在包装时确定并固定用于后续每次调用。
+     *
+     * @param {string} ident - 必选，无默认值。导出的 C 函数名，不包含下划线前缀。
+     * @param {string} [returnType] - 可选，无默认值。返回值类型，如 'number'、'string'、'boolean'；省略时不转换返回值。
+     * @param {Array} [argTypes] - 可选，无默认值。各参数的类型数组，按参数顺序排列；省略时不转换参数。
+     * @param {Object} [opts] - 可选，无默认值。附加调用选项，含义见 ccall 的 opts。
+     * @returns {function(...*): *} 包装函数，接收与 C 函数一致的参数并返回 ccall 的结果。
+     * @example
+     * // 代码片段：包装接收两个整数并返回整数的导出函数，之后可反复调用。
+     * var add = cwrap('add', 'number', ['number', 'number']);
+     * var sum = add(1, 2);
      */
   function cwrap(ident, returnType, argTypes, opts) {
       return function() {
@@ -4596,7 +4931,21 @@ var ASM_CONSTS = {
       }
     }
 
-  var FSNode = /** @constructor */ function(parent, name, mode, rdev) {
+  /**
+   * 描述 Emscripten 内存文件系统中的一个节点，保存父节点、挂载信息、名称、文件模式和设备号。
+   * 节点通常由 FS 的文件创建接口构造，并把父节点的挂载信息复制到自身；读、写、目录与设备属性由 mode 位标志推导。
+   *
+   * @constructor
+   * @category ThirdParty
+   * @param {FSNode} [parent] - 可选，无默认值。父节点；省略时父节点指向自身，表示根节点。
+   * @param {string} name - 必选，无默认值。节点名称。
+   * @param {number} mode - 必选，无默认值。文件模式位掩码，包含读、写标志与文件类型标志。
+   * @param {number} rdev - 必选，无默认值。设备号；普通文件和目录不使用。
+   * @example
+   * // 代码片段：创建根节点下的普通文件节点，mode 为读写权限与普通文件类型的组合。
+   * var node = new FS.FSNode(null, 'model.skp', 33206, 0);
+   */
+  var FSNode = function(parent, name, mode, rdev) {
     if (!parent) {
       parent = this;  // root node sets parent to itself
     }
@@ -4614,28 +4963,86 @@ var ASM_CONSTS = {
   var writeMode = 146/*146*/;
   Object.defineProperties(FSNode.prototype, {
    read: {
-    get: /** @this{FSNode} */function() {
+    /**
+     * 只读。表示节点是否以读方式打开，由 mode 中的读标志位判断。
+     *
+     * @this {FSNode}
+     * @returns {boolean} true 表示可读；false 表示不可读。
+     * @example
+     * // 代码片段：node 为已有文件节点。
+     * var canRead = node.read;
+     */
+    get: function() {
      return (this.mode & readMode) === readMode;
     },
-    set: /** @this{FSNode} */function(val) {
+    /**
+     * 设置读标志：val 为 true 时置位读标志，为 false 时清除；修改后立即影响 read 的返回值。
+     *
+     * @this {FSNode}
+     * @param {boolean} val - 必选，无默认值。true 开启读权限；false 关闭读权限。
+     * @returns {void} 无返回值。
+     * @example
+     * // 代码片段：为已有节点开启读权限。
+     * node.read = true;
+     */
+    set: function(val) {
      val ? this.mode |= readMode : this.mode &= ~readMode;
     }
    },
    write: {
-    get: /** @this{FSNode} */function() {
+    /**
+     * 只读。表示节点是否以写方式打开，由 mode 中的写标志位判断。
+     *
+     * @this {FSNode}
+     * @returns {boolean} true 表示可写；false 表示不可写。
+     * @example
+     * // 代码片段：node 为已有文件节点。
+     * var canWrite = node.write;
+     */
+    get: function() {
      return (this.mode & writeMode) === writeMode;
     },
-    set: /** @this{FSNode} */function(val) {
+    /**
+     * 设置写标志：val 为 true 时置位写标志，为 false 时清除；修改后立即影响 write 的返回值。
+     *
+     * @this {FSNode}
+     * @param {boolean} val - 必选，无默认值。true 开启写权限；false 关闭写权限。
+     * @returns {void} 无返回值。
+     * @example
+     * // 代码片段：为已有节点开启写权限。
+     * node.write = true;
+     */
+    set: function(val) {
      val ? this.mode |= writeMode : this.mode &= ~writeMode;
     }
    },
    isFolder: {
-    get: /** @this{FSNode} */function() {
+    /**
+     * 只读。表示节点是否为目录，由 mode 中的文件类型位判断。
+     *
+     * @this {FSNode}
+     * @returns {boolean} true 表示目录；false 表示普通文件或其他类型。
+     * @example
+     * // 代码片段：按节点类别分别处理。
+     * if (node.isFolder) {
+     *   // 按目录处理
+     * }
+     */
+    get: function() {
      return FS.isDir(this.mode);
     }
    },
    isDevice: {
-    get: /** @this{FSNode} */function() {
+    /**
+     * 只读。表示节点是否为字符设备，由 mode 中的文件类型位判断。
+     *
+     * @this {FSNode}
+     * @returns {boolean} true 表示字符设备；false 表示其他类型。
+     * @example
+     * // 代码片段：仅对非设备节点执行普通文件读写。
+     * var isPlainFile = !node.isDevice;
+     */
+    get: function() {
      return FS.isChrdev(this.mode);
     }
    }
@@ -4906,13 +5313,42 @@ var _emscripten_stack_get_end = Module["_emscripten_stack_get_end"] = function()
   return (_emscripten_stack_get_end = Module["_emscripten_stack_get_end"] = Module["asm"]["emscripten_stack_get_end"]).apply(null, arguments);
 };
 
-/** @type {function(...*):?} */
+/**
+ * 保存当前 WebAssembly 栈指针并返回快照，常用于分配临时栈内存或可能抛出异常的调用之前。
+ *
+ * @returns {number} 当前栈指针的快照，可传给 stackRestore 恢复。
+ * @example
+ * // 代码片段：记录当前栈位置，供后续 stackRestore 恢复。
+ * var sp = Module.stackSave();
+ */
 var stackSave = Module["stackSave"] = createExportWrapper("stackSave");
 
-/** @type {function(...*):?} */
+/**
+ * 把 WebAssembly 栈指针恢复到之前由 stackSave 保存的位置，释放其间通过 stackAlloc 分配的内存。
+ * sp 必须来自 stackSave 的返回值；恢复后指向该位置之后的内存不再可用。
+ *
+ * @param {number} sp - 必选，无默认值。之前由 Module.stackSave() 返回的栈指针快照。
+ * @returns {void} 无返回值。
+ * @example
+ * // 代码片段：保存栈指针，分配 64 字节临时内存，使用后恢复栈指针。
+ * var sp = Module.stackSave();
+ * var ptr = Module.stackAlloc(64);
+ * Module.stackRestore(sp);
+ */
 var stackRestore = Module["stackRestore"] = createExportWrapper("stackRestore");
 
-/** @type {function(...*):?} */
+/**
+ * 在 WebAssembly 栈上分配指定字节数的空间并返回起始地址；该内存随栈指针回退自动释放，无需单独释放。
+ * 若分配后未恢复栈指针，后续栈分配可能越界；需要长期持有的内存应改用堆分配。
+ *
+ * @param {number} size - 必选，无默认值。需要分配的字节数。
+ * @returns {number} 分配区域在 WebAssembly 线性内存中的起始地址。
+ * @example
+ * // 代码片段：临时分配 16 字节，使用后恢复栈指针。
+ * var sp = Module.stackSave();
+ * var ptr = Module.stackAlloc(16);
+ * Module.stackRestore(sp);
+ */
 var stackAlloc = Module["stackAlloc"] = createExportWrapper("stackAlloc");
 
 /** @type {function(...*):?} */
@@ -4923,25 +5359,95 @@ var _emscripten_stack_get_current = Module["_emscripten_stack_get_current"] = fu
 /** @type {function(...*):?} */
 var ___cxa_is_pointer_type = Module["___cxa_is_pointer_type"] = createExportWrapper("__cxa_is_pointer_type");
 
-/** @type {function(...*):?} */
+/**
+ * 调用 WebAssembly 函数表中索引为 index 的函数指针，签名 `ji` 表示返回 64 位整数，并接收 1 个 32 位整数参数。
+ * 传入参数须与目标函数签名一致，类型或数量不匹配时行为未定义。
+ *
+ * @param {number} index - 必选，无默认值。目标函数在 WebAssembly 函数表中的索引。
+ * @param {...number} args - 必选，数量由签名决定。按顺序传入的函数参数，签名中的 i 表示 32 位整数，j 表示 64 位整数。
+ * @returns {number} 目标函数的返回值，按 64 位整数解释。
+ * @example
+ * // 代码片段：funcPtr 为函数表中签名为 ji 的函数索引。
+ * var result = dynCall_ji(funcPtr, 1);
+ */
 var dynCall_ji = Module["dynCall_ji"] = createExportWrapper("dynCall_ji");
 
-/** @type {function(...*):?} */
+/**
+ * 调用 WebAssembly 函数表中索引为 index 的函数指针，签名 `iiji` 表示返回 32 位整数，并接收 32 位整数、64 位整数、32 位整数共 3 个参数。
+ * 传入参数须与目标函数签名一致，类型或数量不匹配时行为未定义。
+ *
+ * @param {number} index - 必选，无默认值。目标函数在 WebAssembly 函数表中的索引。
+ * @param {...number} args - 必选，数量由签名决定。按顺序传入的函数参数，签名中的 i 表示 32 位整数，j 表示 64 位整数。
+ * @returns {number} 目标函数的返回值，按 32 位整数解释。
+ * @example
+ * // 代码片段：funcPtr 为函数表中签名为 iiji 的函数索引。
+ * var result = dynCall_iiji(funcPtr, 1, 2, 3);
+ */
 var dynCall_iiji = Module["dynCall_iiji"] = createExportWrapper("dynCall_iiji");
 
-/** @type {function(...*):?} */
+/**
+ * 调用 WebAssembly 函数表中索引为 index 的函数指针，签名 `jiji` 表示返回 64 位整数，并接收 32 位整数、64 位整数、32 位整数共 3 个参数。
+ * 传入参数须与目标函数签名一致，类型或数量不匹配时行为未定义。
+ *
+ * @param {number} index - 必选，无默认值。目标函数在 WebAssembly 函数表中的索引。
+ * @param {...number} args - 必选，数量由签名决定。按顺序传入的函数参数，签名中的 i 表示 32 位整数，j 表示 64 位整数。
+ * @returns {number} 目标函数的返回值，按 64 位整数解释。
+ * @example
+ * // 代码片段：funcPtr 为函数表中签名为 jiji 的函数索引。
+ * var result = dynCall_jiji(funcPtr, 1, 2, 3);
+ */
 var dynCall_jiji = Module["dynCall_jiji"] = createExportWrapper("dynCall_jiji");
 
-/** @type {function(...*):?} */
+/**
+ * 调用 WebAssembly 函数表中索引为 index 的函数指针，签名 `viijii` 表示无返回值，并接收 4 个 32 位整数和 1 个 64 位整数参数。
+ * 传入参数须与目标函数签名一致，类型或数量不匹配时行为未定义。
+ *
+ * @param {number} index - 必选，无默认值。目标函数在 WebAssembly 函数表中的索引。
+ * @param {...number} args - 必选，数量由签名决定。按顺序传入的函数参数，签名中的 i 表示 32 位整数，j 表示 64 位整数。
+ * @returns {void} 无返回值。
+ * @example
+ * // 代码片段：funcPtr 为函数表中签名为 viijii 的函数索引。
+ * dynCall_viijii(funcPtr, 1, 2, 3, 4, 5);
+ */
 var dynCall_viijii = Module["dynCall_viijii"] = createExportWrapper("dynCall_viijii");
 
-/** @type {function(...*):?} */
+/**
+ * 调用 WebAssembly 函数表中索引为 index 的函数指针，签名 `iiiiij` 表示返回 32 位整数，并接收 4 个 32 位整数和 1 个 64 位整数参数。
+ * 传入参数须与目标函数签名一致，类型或数量不匹配时行为未定义。
+ *
+ * @param {number} index - 必选，无默认值。目标函数在 WebAssembly 函数表中的索引。
+ * @param {...number} args - 必选，数量由签名决定。按顺序传入的函数参数，签名中的 i 表示 32 位整数，j 表示 64 位整数。
+ * @returns {number} 目标函数的返回值，按 32 位整数解释。
+ * @example
+ * // 代码片段：funcPtr 为函数表中签名为 iiiiij 的函数索引。
+ * var result = dynCall_iiiiij(funcPtr);
+ */
 var dynCall_iiiiij = Module["dynCall_iiiiij"] = createExportWrapper("dynCall_iiiiij");
 
-/** @type {function(...*):?} */
+/**
+ * 调用 WebAssembly 函数表中索引为 index 的函数指针，签名 `iiiiijj` 表示返回 32 位整数，并接收 4 个 32 位整数和 2 个 64 位整数参数。
+ * 传入参数须与目标函数签名一致，类型或数量不匹配时行为未定义。
+ *
+ * @param {number} index - 必选，无默认值。目标函数在 WebAssembly 函数表中的索引。
+ * @param {...number} args - 必选，数量由签名决定。按顺序传入的函数参数，签名中的 i 表示 32 位整数，j 表示 64 位整数。
+ * @returns {number} 目标函数的返回值，按 32 位整数解释。
+ * @example
+ * // 代码片段：funcPtr 为函数表中签名为 iiiiijj 的函数索引。
+ * var result = dynCall_iiiiijj(funcPtr);
+ */
 var dynCall_iiiiijj = Module["dynCall_iiiiijj"] = createExportWrapper("dynCall_iiiiijj");
 
-/** @type {function(...*):?} */
+/**
+ * 调用 WebAssembly 函数表中索引为 index 的函数指针，签名 `iiiiiijj` 表示返回 32 位整数，并接收 5 个 32 位整数和 2 个 64 位整数参数。
+ * 传入参数须与目标函数签名一致，类型或数量不匹配时行为未定义。
+ *
+ * @param {number} index - 必选，无默认值。目标函数在 WebAssembly 函数表中的索引。
+ * @param {...number} args - 必选，数量由签名决定。按顺序传入的函数参数，签名中的 i 表示 32 位整数，j 表示 64 位整数。
+ * @returns {number} 目标函数的返回值，按 32 位整数解释。
+ * @example
+ * // 代码片段：funcPtr 为函数表中签名为 iiiiiijj 的函数索引。
+ * var result = dynCall_iiiiiijj(funcPtr);
+ */
 var dynCall_iiiiiijj = Module["dynCall_iiiiiijj"] = createExportWrapper("dynCall_iiiiiijj");
 
 
@@ -5426,7 +5932,18 @@ function stackCheckInit() {
   writeStackCookie();
 }
 
-/** @type {function(Array=)} */
+/**
+ * 启动 Emscripten 运行时：在全部运行依赖就绪后执行初始化并调用 WebAssembly 入口（_main）。
+ * 依赖未完成或 preRun 又新增依赖时本次调用直接返回，待依赖就绪后再次执行；入口已执行过时不会重复执行。
+ *
+ * @param {Array=} args - 可选，无默认值。传给入口函数的命令行参数数组；省略或传入假值时使用 arguments_，默认为空数组。
+ * @returns {void} 无返回值。
+ * @example
+ * // 代码片段：依赖加载完成后启动运行时，省略参数表示使用默认参数列表。
+ * run();
+ * // 传入命令行参数。
+ * run(['su_modeling', 'input.skp']);
+ */
 function run(args) {
   args = args || arguments_;
 
